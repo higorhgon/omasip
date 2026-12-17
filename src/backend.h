@@ -74,7 +74,7 @@ class Backend : public QObject {
     Q_PROPERTY(bool notificationsEnabled READ notificationsEnabled WRITE setNotificationsEnabled NOTIFY preferencesChanged)
     Q_PROPERTY(bool raiseOnIncomingCall READ raiseOnIncomingCall WRITE setRaiseOnIncomingCall NOTIFY preferencesChanged)
     Q_PROPERTY(QString appVersion READ appVersion CONSTANT)
-    Q_PROPERTY(bool trayAvailable READ trayAvailable CONSTANT)
+    Q_PROPERTY(bool trayAvailable READ trayAvailable NOTIFY trayAvailableChanged)
     Q_PROPERTY(double inputVolume READ inputVolume WRITE setInputVolume NOTIFY audioSettingsChanged)
     Q_PROPERTY(double outputVolume READ outputVolume WRITE setOutputVolume NOTIFY audioSettingsChanged)
     Q_PROPERTY(double ringtoneVolume READ ringtoneVolume WRITE setRingtoneVolume NOTIFY audioSettingsChanged)
@@ -148,7 +148,10 @@ public:
     bool raiseOnIncomingCall() const { return m_raiseOnIncomingCall; }
     void setRaiseOnIncomingCall(bool enabled);
     QString appVersion() const;
-    bool trayAvailable() const { return m_tray != nullptr; }
+    // A tray host shows the item, so closing the window can hide it there.
+    bool trayAvailable() const { return m_tray && m_tray->available(); }
+    // The language changed, so the tray menu labels did too.
+    void retranslateTray();
     double inputVolume() const { return m_inputVolume; }
     void setInputVolume(double volume);
     double outputVolume() const { return m_outputVolume; }
@@ -235,6 +238,8 @@ signals:
     void micLevelChanged();
     void speakerTestingChanged();
     void raiseWindowRequested();
+    void trayAvailableChanged();
+    void quitRequested();
 
 private:
     void init(std::unique_ptr<SipEngine> engine, const QString &dbPath, const QString &accountsPath,

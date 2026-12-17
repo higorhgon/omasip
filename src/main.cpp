@@ -17,6 +17,7 @@
 #endif
 
 #include "backend.h"
+#include "instance.h"
 #include "linkhints.h"
 #include "theme.h"
 #include "translator.h"
@@ -51,6 +52,13 @@ int main(int argc, char *argv[]) {
     // SIP registration stays active and incoming calls still arrive.
     app.setQuitOnLastWindowClosed(false);
 
+    // One copy per session: launching Omasip again shows the running one
+    // (maybe hidden in the tray) instead of registering the account twice.
+    // `omarchy agent look app` runs its own offscreen copy beside it.
+    Instance instance;
+    if (!qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT") && !instance.claim())
+        return 0;
+
     // Matches the window to omasip.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers
     // a run from build/, and needs qt6-svg's icon engine.
@@ -83,9 +91,13 @@ int main(int argc, char *argv[]) {
     LinkHints linkHints;
     Updater updater;
     QObject::connect(&updater, &Updater::restartRequested, &app, &QCoreApplication::quit);
+    // Quit from the tray menu leaves without asking the window, which would
+    // only hide itself again.
+    QObject::connect(&backend, &Backend::quitRequested, &app, [] { QCoreApplication::exit(0); });
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
+    QObject::connect(&translator, &Translator::changed, &backend, &Backend::retranslateTray);
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("backend", &backend);
@@ -104,6 +116,7 @@ int main(int argc, char *argv[]) {
             window->raise();
             window->requestActivate();
         });
+        QObject::connect(&instance, &Instance::showRequested, &backend, &Backend::raiseWindowRequested);
     }
 
     // `omarchy agent look app` runs the app offscreen with these set, to see
