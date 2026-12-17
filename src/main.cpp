@@ -17,6 +17,7 @@
 #endif
 
 #include "backend.h"
+#include "instance.h"
 #include "linkhints.h"
 #include "theme.h"
 #include "translator.h"
@@ -50,6 +51,13 @@ int main(int argc, char *argv[]) {
     // Keep Omasip alive in the system tray when the window is closed so
     // SIP registration stays active and incoming calls still arrive.
     app.setQuitOnLastWindowClosed(false);
+
+    // One copy per session: launching Omasip again shows the running one
+    // (maybe hidden in the tray) instead of registering the account twice.
+    // `omarchy agent look app` runs its own offscreen copy beside it.
+    Instance instance;
+    if (!qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT") && !instance.claim())
+        return 0;
 
     // Matches the window to omasip.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers
@@ -108,6 +116,7 @@ int main(int argc, char *argv[]) {
             window->raise();
             window->requestActivate();
         });
+        QObject::connect(&instance, &Instance::showRequested, &backend, &Backend::raiseWindowRequested);
     }
 
     // `omarchy agent look app` runs the app offscreen with these set, to see
