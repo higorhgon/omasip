@@ -14,13 +14,15 @@ ApplicationWindow {
     color: win.glassBackground
 
     // Closing the window follows the user's preference (default: stay alive
-    // in the system tray so incoming SIP calls keep arriving). Only Ctrl+Q or
-    // the dedicated Quit button exits explicitly.
+    // in the system tray so incoming SIP calls keep arriving). Ctrl+Q, the
+    // dedicated Quit button and the tray menu's Quit exit explicitly.
     onClosing: close => {
         if (backend.closeAction === "minimize") {
             close.accepted = false
             win.showMinimized()
-        } else if (backend.closeAction === "tray") {
+        } else if (backend.closeAction === "tray" && backend.trayAvailable) {
+            // Hidden only while a bar shows the tray icon to bring it back;
+            // without one the window would be gone with Omasip still running.
             close.accepted = false
             win.hide()
         } else {

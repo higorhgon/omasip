@@ -19,6 +19,7 @@
 #include "fakesipengine.h"
 #include "linkhints.h"
 #include "theme.h"
+#include "tray.h"
 #include "translator.h"
 #include "updater.h"
 
@@ -315,6 +316,36 @@ private slots:
                 gsmEnabled = v.toMap().value("enabled").toBool();
         }
         QVERIFY(!gsmEnabled);
+    }
+
+    void trayItemSendsItsIconAndMenu() {
+        // The logo goes as pixmaps, so a bar that started before Omasip was
+        // installed still draws it; the name would send it to its icon theme.
+        TrayIcon tray(nullptr, false);
+        QVERIFY(!tray.available());
+        QVERIFY(tray.iconName().isEmpty());
+        const SniIconPixmapList pixmaps = tray.iconPixmap();
+        QVERIFY(pixmaps.size() >= 4);
+        for (const SniIconPixmap &pixmap : pixmaps) {
+            QCOMPARE(pixmap.bytes.size(), pixmap.width * pixmap.height * 4);
+            // ARGB in network order: the middle of the logo isn't transparent.
+            const int middle = (pixmap.height / 2 * pixmap.width + pixmap.width / 2) * 4;
+            QVERIFY(uchar(pixmap.bytes.at(middle)) > 0);
+        }
+
+        // The menu shows the window or quits.
+        const DBusMenuLayoutItem root = tray.trayMenu()->layout();
+        QCOMPARE(root.children.size(), 3);
+        QCOMPARE(root.children.at(0).properties.value("label").toString(), QString("Show Omasip"));
+        QCOMPARE(root.children.at(1).properties.value("type").toString(), QString("separator"));
+        QCOMPARE(root.children.at(2).properties.value("label").toString(), QString("Quit Omasip"));
+        QSignalSpy shown(&tray, &TrayIcon::activateRequested);
+        QSignalSpy quit(&tray, &TrayIcon::quitRequested);
+        QVERIFY(tray.trayMenu()->trigger(TrayMenu::ShowId));
+        QVERIFY(tray.trayMenu()->trigger(TrayMenu::QuitId));
+        QVERIFY(!tray.trayMenu()->trigger(TrayMenu::SeparatorId));
+        QCOMPARE(shown.count(), 1);
+        QCOMPARE(quit.count(), 1);
     }
 
     void themeFallsBack() {

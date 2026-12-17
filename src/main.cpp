@@ -83,9 +83,13 @@ int main(int argc, char *argv[]) {
     LinkHints linkHints;
     Updater updater;
     QObject::connect(&updater, &Updater::restartRequested, &app, &QCoreApplication::quit);
+    // Quit from the tray menu leaves without asking the window, which would
+    // only hide itself again.
+    QObject::connect(&backend, &Backend::quitRequested, &app, [] { QCoreApplication::exit(0); });
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
+    QObject::connect(&translator, &Translator::changed, &backend, &Backend::retranslateTray);
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("backend", &backend);

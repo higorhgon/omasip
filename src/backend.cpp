@@ -60,6 +60,8 @@ void Backend::init(std::unique_ptr<SipEngine> engine, const QString &dbPath, con
         });
         m_tray = std::make_unique<TrayIcon>(this);
         connect(m_tray.get(), &TrayIcon::activateRequested, this, &Backend::raiseWindowRequested);
+        connect(m_tray.get(), &TrayIcon::quitRequested, this, &Backend::quitRequested);
+        connect(m_tray.get(), &TrayIcon::availableChanged, this, &Backend::trayAvailableChanged);
     }
 
     m_callTimer.setInterval(1000);
@@ -1135,6 +1137,11 @@ void Backend::reloadConversations() {
 void Backend::reloadCurrentMessages() {
     m_currentMessages = m_currentChatUri.isEmpty() ? QVariantList() : m_db->messagesForPeer(m_currentChatUri);
     emit messagesChanged();
+}
+
+void Backend::retranslateTray() {
+    if (m_tray)
+        m_tray->trayMenu()->refresh();
 }
 
 void Backend::updateTray() {
