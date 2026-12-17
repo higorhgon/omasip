@@ -333,19 +333,48 @@ private slots:
             QVERIFY(uchar(pixmap.bytes.at(middle)) > 0);
         }
 
-        // The menu shows the window or quits.
-        const DBusMenuLayoutItem root = tray.trayMenu()->layout();
-        QCOMPARE(root.children.size(), 3);
+        // The menu shows the window, sets the status, or quits.
+        TrayMenu *menu = tray.trayMenu();
+        DBusMenuLayoutItem root = menu->layout();
+        QCOMPARE(root.children.size(), 4);
         QCOMPARE(root.children.at(0).properties.value("label").toString(), QString("Show Omasip"));
-        QCOMPARE(root.children.at(1).properties.value("type").toString(), QString("separator"));
-        QCOMPARE(root.children.at(2).properties.value("label").toString(), QString("Quit Omasip"));
+        QCOMPARE(root.children.at(1).properties.value("label").toString(), QString("Status"));
+        QCOMPARE(root.children.at(2).properties.value("type").toString(), QString("separator"));
+        QCOMPARE(root.children.at(3).properties.value("label").toString(), QString("Quit Omasip"));
         QSignalSpy shown(&tray, &TrayIcon::activateRequested);
         QSignalSpy quit(&tray, &TrayIcon::quitRequested);
-        QVERIFY(tray.trayMenu()->trigger(TrayMenu::ShowId));
-        QVERIFY(tray.trayMenu()->trigger(TrayMenu::QuitId));
-        QVERIFY(!tray.trayMenu()->trigger(TrayMenu::SeparatorId));
+        QSignalSpy status(&tray, &TrayIcon::statusRequested);
+        QVERIFY(menu->trigger(TrayMenu::ShowId));
+        QVERIFY(menu->trigger(TrayMenu::QuitId));
+        QVERIFY(!menu->trigger(TrayMenu::SeparatorId));
         QCOMPARE(shown.count(), 1);
         QCOMPARE(quit.count(), 1);
+
+        // Without an account, neither status can be picked.
+        const auto choices = [&] { return menu->layout().children.at(1).children; };
+        QCOMPARE(choices().size(), 2);
+        QCOMPARE(choices().at(0).properties.value("label").toString(), QString("Available"));
+        QCOMPARE(choices().at(1).properties.value("label").toString(), QString("Offline"));
+        QVERIFY(!choices().at(0).properties.value("enabled").toBool());
+        QVERIFY(!menu->trigger(TrayMenu::AvailableId));
+        QCOMPARE(status.count(), 0);
+
+        // With one, the radio follows its registration, and a pick tells the backend,
+        // and the host is told to fetch the menu again.
+        QSignalSpy updated(menu, &TrayMenu::LayoutUpdated);
+        menu->setAccountStatus(true, "registered");
+        QCOMPARE(updated.count(), 1);
+        QVERIFY(choices().at(0).properties.value("enabled").toBool());
+        QCOMPARE(choices().at(0).properties.value("toggle-state").toInt(), 1);
+        QCOMPARE(choices().at(1).properties.value("toggle-state").toInt(), 0);
+        menu->setAccountStatus(true, "failed");
+        QCOMPARE(choices().at(0).properties.value("toggle-state").toInt(), 0);
+        QCOMPARE(choices().at(1).properties.value("toggle-state").toInt(), 1);
+        QVERIFY(menu->trigger(TrayMenu::AvailableId));
+        QVERIFY(menu->trigger(TrayMenu::OfflineId));
+        QCOMPARE(status.count(), 2);
+        QCOMPARE(status.at(0).at(0).toBool(), true);
+        QCOMPARE(status.at(1).at(0).toBool(), false);
     }
 
     void themeFallsBack() {

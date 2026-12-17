@@ -62,6 +62,20 @@ void Backend::init(std::unique_ptr<SipEngine> engine, const QString &dbPath, con
         connect(m_tray.get(), &TrayIcon::activateRequested, this, &Backend::raiseWindowRequested);
         connect(m_tray.get(), &TrayIcon::quitRequested, this, &Backend::quitRequested);
         connect(m_tray.get(), &TrayIcon::availableChanged, this, &Backend::trayAvailableChanged);
+        connect(m_tray.get(), &TrayIcon::statusRequested, this, [this](bool online) {
+            if (m_activeAccountId.isEmpty())
+                return;
+            if (online)
+                registerAccount(m_activeAccountId);
+            else
+                unregisterAccount(m_activeAccountId);
+        });
+        // The tray's Status submenu follows the active account.
+        auto syncTrayStatus = [this] {
+            m_tray->trayMenu()->setAccountStatus(!m_activeAccountId.isEmpty(), activeAccountState());
+        };
+        connect(this, &Backend::accountsChanged, this, syncTrayStatus);
+        syncTrayStatus();
     }
 
     m_callTimer.setInterval(1000);

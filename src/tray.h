@@ -63,7 +63,8 @@ QDBusArgument &operator<<(QDBusArgument &argument, const DBusMenuEvent &event);
 const QDBusArgument &operator>>(const QDBusArgument &argument, DBusMenuEvent &event);
 #endif
 
-// The menu behind the tray item, served at /MenuBar: show the window, or quit.
+// The menu behind the tray item, served at /MenuBar: show the window, set the
+// active account's status, or quit.
 class TrayMenu : public QObject {
     Q_OBJECT
     Q_CLASSINFO("D-Bus Interface", "com.canonical.dbusmenu")
@@ -73,7 +74,7 @@ class TrayMenu : public QObject {
     Q_PROPERTY(QStringList IconThemePath READ iconThemePath)
 
 public:
-    enum : int { RootId = 0, ShowId = 1, SeparatorId = 2, QuitId = 3 };
+    enum : int { RootId = 0, ShowId = 1, SeparatorId = 2, QuitId = 3, StatusId = 4, AvailableId = 5, OfflineId = 6 };
 
     using QObject::QObject;
 
@@ -83,6 +84,9 @@ public:
     QStringList iconThemePath() const { return {}; }
 
     DBusMenuLayoutItem layout() const;
+    // The active account and its registration state, which the Status
+    // submenu checks; without an account it can't be picked.
+    void setAccountStatus(bool hasAccount, const QString &state);
     // The labels changed language; hosts fetch the layout again.
     void refresh();
     // Runs a menu entry, as a click on it does; false for an unknown id.
@@ -105,9 +109,13 @@ signals:
     Q_SCRIPTABLE void LayoutUpdated(uint revision, int parent);
     void showRequested();
     void quitRequested();
+    // Available registers the active account, Offline unregisters it.
+    void statusRequested(bool online);
 
 private:
     uint m_revision = 1;
+    bool m_hasAccount = false;
+    QString m_accountState;
 };
 
 // Minimal StatusNotifierItem over D-Bus so Omasip integrates with Waybar and
@@ -161,6 +169,7 @@ public slots:
 signals:
     void activateRequested();
     void quitRequested();
+    void statusRequested(bool online);
     void availableChanged();
     Q_SCRIPTABLE void NewTitle();
     Q_SCRIPTABLE void NewStatus(const QString &status);

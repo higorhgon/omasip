@@ -93,10 +93,33 @@ DBusMenuLayoutItem TrayMenu::layout() const {
     auto entry = [](int id, const QString &label) {
         return DBusMenuLayoutItem{id, {{"label", label}, {"enabled", true}, {"visible", true}}, {}};
     };
+    // The same two states as the window's status switcher.
+    const bool online = m_accountState == QLatin1String("registered") || m_accountState == QLatin1String("registering");
+    const bool offline = m_accountState == QLatin1String("unregistered") || m_accountState == QLatin1String("failed");
+    auto choice = [&](int id, const QString &label, bool checked) {
+        DBusMenuLayoutItem item = entry(id, label);
+        item.properties.insert("toggle-type", "radio");
+        item.properties.insert("toggle-state", checked ? 1 : 0);
+        item.properties.insert("enabled", m_hasAccount);
+        return item;
+    };
+    DBusMenuLayoutItem status = entry(StatusId, tr("Status"));
+    status.properties.insert("children-display", "submenu");
+    status.children << choice(AvailableId, tr("Available"), m_hasAccount && online)
+                    << choice(OfflineId, tr("Offline"), m_hasAccount && offline);
+
     DBusMenuLayoutItem separator{SeparatorId, {{"type", "separator"}, {"visible", true}}, {}};
     DBusMenuLayoutItem root{RootId, {{"children-display", "submenu"}}, {}};
-    root.children << entry(ShowId, tr("Show Omasip")) << separator << entry(QuitId, tr("Quit Omasip"));
+    root.children << entry(ShowId, tr("Show Omasip")) << status << separator << entry(QuitId, tr("Quit Omasip"));
     return root;
+}
+
+void TrayMenu::setAccountStatus(bool hasAccount, const QString &state) {
+    if (hasAccount == m_hasAccount && state == m_accountState)
+        return;
+    m_hasAccount = hasAccount;
+    m_accountState = state;
+    refresh();
 }
 
 void TrayMenu::refresh() {
@@ -108,6 +131,8 @@ bool TrayMenu::trigger(int id) {
         emit showRequested();
     else if (id == QuitId)
         emit quitRequested();
+    else if ((id == AvailableId || id == OfflineId) && m_hasAccount)
+        emit statusRequested(id == AvailableId);
     else
         return false;
     return true;
@@ -216,6 +241,7 @@ TrayIcon::TrayIcon(QObject *parent, bool exportOnBus)
       m_serviceName(QStringLiteral("org.kde.StatusNotifierItem-%1-1").arg(QCoreApplication::applicationPid())) {
     connect(&m_menu, &TrayMenu::showRequested, this, &TrayIcon::activateRequested);
     connect(&m_menu, &TrayMenu::quitRequested, this, &TrayIcon::quitRequested);
+    connect(&m_menu, &TrayMenu::statusRequested, this, &TrayIcon::statusRequested);
 #ifdef OMASIP_HAS_DBUS
     QDBusConnection bus = QDBusConnection::sessionBus();
     if (!exportOnBus || !bus.isConnected())
