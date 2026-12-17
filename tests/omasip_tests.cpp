@@ -613,6 +613,39 @@ private slots:
         fakePtr->simulateRemoteHangup(backend.callId(), QStringLiteral("403 Forbidden"));
         QCOMPARE(backend.statusMessage(), QStringLiteral("call_declined"));
 
+        // The accounts dialog answers Tab and the arrow keys like Preferences does.
+        auto *accounts = window->findChild<QObject *>("accountsDialog");
+        QVERIFY(accounts);
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        QTRY_VERIFY(accounts->property("opened").toBool());
+        auto *accountsContent = accounts->property("contentItem").value<QQuickItem *>();
+        QVERIFY(accountsContent);
+        const auto focused = [&](const char *name) {
+            auto *target = item(accountsContent, name);
+            auto *focus = window->activeFocusItem();
+            return target && focus && (target == focus || target->isAncestorOf(focus));
+        };
+        QTRY_VERIFY(focused("accountList"));
+        QTest::keyClick(window, Qt::Key_Down);
+        QTRY_VERIFY(focused("addNewAccountButton"));
+        QTest::keyClick(window, Qt::Key_Up);
+        QTRY_VERIFY(focused("accountList"));
+        QTest::keyClick(window, Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_Space);
+        QTRY_VERIFY(focused("accountUsernameField"));
+        QTest::keyClick(window, Qt::Key_Tab);
+        QTRY_VERIFY(focused("accountDomainField"));
+        QTest::keyClick(window, Qt::Key_Down);
+        QTRY_VERIFY(focused("accountPasswordField"));
+        QTest::keyClick(window, Qt::Key_Up);
+        QTRY_VERIFY(focused("accountDomainField"));
+        QTest::keyClick(window, Qt::Key_Backtab, Qt::ShiftModifier);
+        QTRY_VERIFY(focused("accountUsernameField"));
+        QTest::keyClick(window, Qt::Key_Up);
+        QTRY_VERIFY(focused("accountDisplayNameField"));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!accounts->property("visible").toBool());
+
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
     }

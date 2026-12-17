@@ -59,9 +59,21 @@ Popup {
         usernameField.forceInputFocus()
     }
 
+    function focusList() {
+        if (accountList.count > 0)
+            accountList.forceActiveFocus()
+        else
+            addNewAccountButton.forceActiveFocus()
+    }
+
     onOpened: {
         showingForm = false
         editingId = ""
+        focusList()
+    }
+    onShowingFormChanged: {
+        if (!showingForm && opened)
+            focusList()
     }
 
     Overlay.modal: Rectangle {
@@ -136,18 +148,57 @@ Popup {
                 Layout.preferredHeight: count === 0 ? 110 : Math.min(280, count * 60)
                 clip: true
                 spacing: 8
+                activeFocusOnTab: count > 0
+                keyNavigationEnabled: true
                 model: backend.accounts
+
+                // Up/Down walk the accounts, Return edits, Space makes the
+                // selected account active; past the last one, Down reaches
+                // the add button.
+                Keys.onDownPressed: event => {
+                    if (currentIndex < count - 1)
+                        incrementCurrentIndex()
+                    else
+                        addNewAccountButton.forceActiveFocus(Qt.TabFocusReason)
+                    event.accepted = true
+                }
+                Keys.onUpPressed: event => {
+                    if (currentIndex > 0)
+                        decrementCurrentIndex()
+                    event.accepted = true
+                }
+                Keys.onReturnPressed: event => {
+                    if (currentIndex >= 0 && currentIndex < count) {
+                        root.loadAccount(backend.accounts[currentIndex])
+                        event.accepted = true
+                    }
+                }
+                Keys.onEnterPressed: event => {
+                    if (currentIndex >= 0 && currentIndex < count) {
+                        root.loadAccount(backend.accounts[currentIndex])
+                        event.accepted = true
+                    }
+                }
+                Keys.onSpacePressed: event => {
+                    if (currentIndex >= 0 && currentIndex < count) {
+                        const acc = backend.accounts[currentIndex]
+                        if (!acc.active)
+                            backend.setActiveAccount(acc.id)
+                        event.accepted = true
+                    }
+                }
 
                 delegate: Rectangle {
                     required property var modelData
+                    readonly property bool keyboardCurrent: accountList.activeFocus && ListView.isCurrentItem
                     width: ListView.view.width
                     height: 54
                     radius: Math.min(6, theme.radius + 2)
-                    color: modelData.active
+                    color: modelData.active || keyboardCurrent
                         ? Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.08)
                         : Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.03)
-                    border.color: modelData.active ? theme.accent : root.hairline
-                    border.width: 1
+                    border.color: keyboardCurrent || modelData.active ? theme.accent : root.hairline
+                    border.width: keyboardCurrent ? 2 : 1
 
                     RowLayout {
                         anchors.fill: parent
@@ -238,7 +289,9 @@ Popup {
                 Layout.fillWidth: true
                 Item { Layout.fillWidth: true }
                 AppButton {
+                    id: addNewAccountButton
                     objectName: "addNewAccountButton"
+                    KeyNavigation.up: accountList.count > 0 ? accountList : null
                     primary: true
                     iconName: "plus"
                     implicitHeight: 38
@@ -262,26 +315,35 @@ Popup {
 
                 AppTextField {
                     id: displayNameField
+                    objectName: "accountDisplayNameField"
                     Layout.fillWidth: true
                     label: qsTr("Display name")
+                    navDown: usernameField.focusTarget
                 }
                 AppTextField {
                     id: usernameField
                     objectName: "accountUsernameField"
                     Layout.fillWidth: true
                     label: qsTr("Extension / Username")
+                    navUp: displayNameField.focusTarget
+                    navDown: domainField.focusTarget
                 }
                 AppTextField {
                     id: domainField
                     objectName: "accountDomainField"
                     Layout.fillWidth: true
                     label: qsTr("SIP server / Domain")
+                    navUp: usernameField.focusTarget
+                    navDown: passwordField.focusTarget
                 }
                 AppTextField {
                     id: passwordField
+                    objectName: "accountPasswordField"
                     Layout.fillWidth: true
                     label: qsTr("Password (stored in keyring)")
                     echoMode: TextInput.Password
+                    navUp: domainField.focusTarget
+                    navDown: transportBox.focusTarget
                 }
 
                 AppSelect {
@@ -289,6 +351,8 @@ Popup {
                     Layout.fillWidth: true
                     label: "UDP / TCP / TLS"
                     options: ["UDP", "TCP", "TLS"]
+                    navUp: passwordField.focusTarget
+                    navDown: portField.focusTarget
                     onActivated: idx => {
                         if (portField.text === "5060" || portField.text === "5061")
                             portField.text = idx === 2 ? "5061" : "5060"
@@ -300,12 +364,16 @@ Popup {
                     Layout.fillWidth: true
                     label: qsTr("Port")
                     text: "5060"
+                    navUp: transportBox.focusTarget
+                    navDown: proxyField.focusTarget
                 }
 
                 AppTextField {
                     id: proxyField
                     Layout.fillWidth: true
                     label: qsTr("Outbound proxy (optional)")
+                    navUp: portField.focusTarget
+                    navDown: srtpBox.focusTarget
                 }
 
                 AppSelect {
@@ -314,6 +382,8 @@ Popup {
                     label: "SRTP"
                     options: [qsTr("SRTP disabled"), qsTr("SRTP optional"), qsTr("SRTP mandatory")]
                     currentIndex: 0
+                    navUp: proxyField.focusTarget
+                    navDown: autoRegCheck
                 }
             }
 
@@ -326,15 +396,23 @@ Popup {
                     text: qsTr("Register automatically")
                     checked: true
                     Layout.fillWidth: true
+                    KeyNavigation.up: srtpBox.focusTarget
+                    KeyNavigation.down: saveAccountButton.enabled ? saveAccountButton : cancelButton
                 }
                 AppButton {
+                    id: cancelButton
+                    KeyNavigation.up: autoRegCheck
+                    KeyNavigation.right: saveAccountButton
                     text: qsTr("Cancel")
                     ghost: true
                     implicitHeight: 38
                     onClicked: root.showingForm = false
                 }
                 AppButton {
+                    id: saveAccountButton
                     objectName: "saveAccountButton"
+                    KeyNavigation.up: autoRegCheck
+                    KeyNavigation.left: cancelButton
                     primary: true
                     implicitHeight: 38
                     enabled: usernameField.text.trim() !== "" && domainField.text.trim() !== ""

@@ -11,6 +11,9 @@ ColumnLayout {
     property alias text: input.text
     property string placeholderText: ""
     property alias echoMode: input.echoMode
+    property alias focusTarget: input
+    property Item navUp: null
+    property Item navDown: null
 
     signal accepted()
 
@@ -43,6 +46,15 @@ ColumnLayout {
                       1.0)
         border.width: input.activeFocus ? 1.5 : 1
 
+        // The whole box reads as a text field: I-beam cursor, and a click on
+        // its padding focuses the input too.
+        HoverHandler {
+            cursorShape: Qt.IBeamCursor
+        }
+        TapHandler {
+            onTapped: input.forceActiveFocus(Qt.MouseFocusReason)
+        }
+
         TextInput {
             id: input
             anchors.fill: parent
@@ -54,6 +66,10 @@ ColumnLayout {
             selectedTextColor: theme.accentForeground
             font.pixelSize: 13
             clip: true
+            activeFocusOnTab: true
+            selectByMouse: true
+            KeyNavigation.up: root.navUp
+            KeyNavigation.down: root.navDown
             onAccepted: root.accepted()
 
             Label {
